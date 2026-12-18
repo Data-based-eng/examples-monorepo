@@ -52,6 +52,24 @@ impl From<BackendArg> for slam_rs::BackendRequest {
     }
 }
 
+/// The Recovery reset guard a replay applies.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum GuardArg {
+    /// Reset the estimator on sustained visual loss while moving (the rig Recovery guard).
+    On,
+    /// No Recovery reset: keep only the InitGate, matching the Python path.
+    Off,
+}
+
+impl From<GuardArg> for bool {
+    fn from(arg: GuardArg) -> Self {
+        match arg {
+            GuardArg::On => true,
+            GuardArg::Off => false,
+        }
+    }
+}
+
 // Parsed once per process: boxing the replay arguments would buy nothing.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
@@ -85,6 +103,10 @@ enum Command {
         /// The frontend backend (`--lane` is the old name).
         #[arg(long, alias = "lane", value_enum, default_value = "auto")]
         backend: BackendArg,
+        /// The Recovery reset guard; `off` publishes through brief visual loss instead of
+        /// resetting the estimator, matching the Python path.
+        #[arg(long, value_enum, default_value = "on")]
+        guard: GuardArg,
         /// Skip the global BA at the end: `--out` then holds the raw VIO re-anchored on the map after loops and PGO
         /// only. By default the GBA runs on that map and `--out` is re-anchored on its keyframes.
         #[arg(long)]
@@ -212,6 +234,7 @@ where
             read,
             config,
             backend,
+            guard,
             no_gba,
             threads,
             max_framesets,
@@ -260,6 +283,7 @@ where
                     &config,
                     backend.into(),
                     !no_gba,
+                    guard.into(),
                     threads,
                     started.elapsed().as_secs_f64(),
                     pacing,
@@ -348,7 +372,7 @@ fn load_recording(
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, Command};
+    use super::{Cli, Command, GuardArg};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -421,6 +445,17 @@ mod tests {
         };
         assert!(!no_gba(&[]));
         assert!(no_gba(&["--no-gba"]));
+    }
+
+    #[test]
+    fn replay_applies_the_recovery_guard_unless_told_not_to() {
+        let guard = |extra: &[&str]| match parse_replay(extra) {
+            Command::Replay { guard, .. } => guard,
+            other => panic!("{other:?}"),
+        };
+        assert!(bool::from(guard(&[])));
+        assert!(bool::from(guard(&["--guard", "on"])));
+        assert!(!bool::from(guard(&["--guard", "off"])));
     }
 
     #[test]

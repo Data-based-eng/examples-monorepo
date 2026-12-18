@@ -3,6 +3,11 @@
 use super::*;
 
 #[test]
+fn replay_options_apply_the_recovery_guard_by_default() {
+    assert!(ReplayOptions::default().guard);
+}
+
+#[test]
 fn drift_summary_matches_the_closed_form() {
     // Out to x = 0.3 m and back to 0.1 m over 60 s while the yaw turns 0 -> 90 deg.
     let yaw90 = std::f64::consts::FRAC_1_SQRT_2;

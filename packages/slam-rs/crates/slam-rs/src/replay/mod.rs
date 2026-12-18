@@ -23,7 +23,7 @@ use crate::calib::Calibration;
 use crate::catalog::ImuRow;
 use crate::config::VioConfig;
 use crate::frontend::flow::FrontendOptions;
-use crate::live::GuardCore;
+use crate::live::{GuardCore, InitGate};
 use crate::{Backend, Divergence, ImageView, Vio, VioResult};
 use bytes::{Bytes, BytesMut};
 use nalgebra::Vector3;
@@ -492,6 +492,10 @@ pub struct ReplayOptions {
     pub threads: usize,
     pub pace_fps: Option<f64>,
     pub drop_late: bool,
+    /// Whether the rig `Recovery` reset guard applies. `false` keeps only the `InitGate`, so
+    /// poses publish through a brief visual loss instead of resetting the estimator (the
+    /// Python path has no guard).
+    pub guard: bool,
 }
 
 impl Default for ReplayOptions {
@@ -501,6 +505,7 @@ impl Default for ReplayOptions {
             threads: crate::sched::default_estimator_threads(),
             pace_fps: None,
             drop_late: false,
+            guard: true,
         }
     }
 }
@@ -624,7 +629,14 @@ pub fn run_replay(
         video_tracks: _,
     } = input;
     let mut pixels = ReplayPixels::from_source(pixels);
-    let guard = GuardCore::for_rig(&config, clip.num_cameras, calibration.gravity_ms2);
+    let guard = if options.guard {
+        GuardCore::for_rig(&config, clip.num_cameras, calibration.gravity_ms2)
+    } else {
+        GuardCore::new(
+            crate::Recovery::none(),
+            InitGate::from_config(&config, calibration.gravity_ms2),
+        )
+    };
     let framesets = clip.framesets;
     if let Some(ext) = &frame_extrinsics
         && ext.len() != framesets
