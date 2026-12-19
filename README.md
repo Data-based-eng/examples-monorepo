@@ -158,3 +158,9 @@ worked out so far, so it is not rediscovered:
   that `openwiki code --init` writes.
 - The first `--init` over the whole monorepo is one long agent run with an
   unknown token cost; there is no estimate mode.
+
+## Documentation
+
+- [Documentation rules](./docs/DOCUMENTATION_RULES.md)
+- [Agent handbook](./AGENTS.md)
+- [Changelog](./CHANGELOG.md)
